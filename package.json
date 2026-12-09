@@ -10,6 +10,7 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "chess.js": "^1.4.0",
     "gray-matter": "^4.0.3",
     "maplibre-gl": "^6.17.0",
     "next": "16.4.0",

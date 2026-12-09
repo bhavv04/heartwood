@@ -136,41 +136,131 @@ body::after {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  /* fade out toward the bottom so they don't fight the footer landscape */
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 95%);
   mask-image: linear-gradient(to bottom, #000 55%, transparent 95%);
 }
+
+/* dim, static layer: small dots and a few plus signs */
 body::before {
-  background-image:
-    radial-gradient(1px 1px at 20px 30px, #fff, transparent),
-    radial-gradient(1px 1px at 90px 140px, #dfe6ff, transparent),
-    radial-gradient(1px 1px at 160px 60px, #fff, transparent),
-    radial-gradient(1px 1px at 230px 190px, #dfe6ff, transparent),
-    radial-gradient(1px 1px at 310px 100px, #fff, transparent),
-    radial-gradient(1px 1px at 60px 250px, #fff, transparent),
-    radial-gradient(1px 1px at 280px 280px, #dfe6ff, transparent);
-  background-size: 340px 320px;
-  opacity: 0.55;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='337' height='311' font-family='monospace' fill='white'%3E%3Ctext x='20' y='30' font-size='12' opacity='.5'%3E.%3C/text%3E%3Ctext x='90' y='140' font-size='10' opacity='.35'%3E.%3C/text%3E%3Ctext x='160' y='60' font-size='12' opacity='.45'%3E.%3C/text%3E%3Ctext x='230' y='190' font-size='9' opacity='.3'%3E%2B%3C/text%3E%3Ctext x='300' y='100' font-size='12' opacity='.5'%3E.%3C/text%3E%3Ctext x='60' y='250' font-size='10' opacity='.35'%3E.%3C/text%3E%3Ctext x='280' y='280' font-size='9' opacity='.3'%3E%2B%3C/text%3E%3Ctext x='125' y='215' font-size='10' opacity='.3'%3E.%3C/text%3E%3C/svg%3E");
+  background-size: 337px 311px;
 }
+
+/* sparse layer: a few brighter * and + that twinkle */
 body::after {
-  background-image:
-    radial-gradient(1.5px 1.5px at 70px 80px, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 250px 40px, #ffeccc, transparent),
-    radial-gradient(1.5px 1.5px at 400px 220px, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 150px 330px, #dfe6ff, transparent);
-  background-size: 460px 400px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='577' height='523' font-family='monospace' fill='white'%3E%3Ctext x='70' y='80' font-size='14' opacity='.8'%3E*%3C/text%3E%3Ctext x='250' y='40' font-size='12' opacity='.6'%3E%2B%3C/text%3E%3Ctext x='410' y='220' font-size='14' opacity='.8'%3E*%3C/text%3E%3Ctext x='150' y='330' font-size='12' opacity='.6'%3E%2B%3C/text%3E%3Ctext x='510' y='440' font-size='12' opacity='.7'%3E*%3C/text%3E%3C/svg%3E");
+  background-size: 577px 523px;
   animation: star-twinkle 6s ease-in-out infinite alternate;
 }
+
 @keyframes star-twinkle {
-  from {
-    opacity: 0.25;
-  }
-  to {
-    opacity: 0.9;
-  }
+  from { opacity: 0.25; }
+  to   { opacity: 0.9; }
 }
+
 @media (prefers-reduced-motion: reduce) {
   body::after {
     animation: none;
     opacity: 0.6;
   }
 }
+
+.chess-wrap {
+  position: relative;
+  left: 50%;
+  width: min(1040px, calc(100vw - 3rem));
+  transform: translateX(-50%);
+}
+
+.chess-board {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.sq { position: relative; min-width: 0; min-height: 0; }
+.sq.own { cursor: grab; }
+.sq.target { cursor: pointer; }
+.chess-board.dragging .sq { cursor: grabbing; }
+
+.sq.light { background-color: #eeeed2; }
+.sq.dark  { background-color: #769656; }
+.sq.last  { background-image: linear-gradient(rgba(255,235,59,.4), rgba(255,235,59,.4)); }
+.sq.sel   { background-image: linear-gradient(rgba(255,235,59,.65), rgba(255,235,59,.65)); }
+.sq.check { background-image: radial-gradient(circle, rgba(255,0,0,.8), rgba(255,0,0,0) 70%); }
+.sq.over  { box-shadow: inset 0 0 0 max(3px, .55cqw) rgba(255,255,255,.75); }
+
+.sq img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.sq img.drag-src { opacity: .3; }
+.sq img.slide { z-index: 3; animation: piece-slide 170ms ease-out; }
+@keyframes piece-slide {
+  from { transform: translate(var(--dx), var(--dy)); }
+  to   { transform: translate(0, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .sq img.slide { animation: none; } }
+
+.sq.target::after {
+  content: '';
+  position: absolute;
+  inset: 36%;
+  border-radius: 50%;
+  background: rgba(0,0,0,.2);
+  z-index: 2;
+  pointer-events: none;
+}
+.sq.target.cap::after {
+  inset: 3%;
+  background: transparent;
+  border: max(4px, .9cqw) solid rgba(0,0,0,.2);
+}
+
+.coord {
+  position: absolute;
+  z-index: 2;
+  font-family: var(--font-sans);
+  font-size: max(10px, 2.1cqw);
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+.coord.rank { top: 4px; left: 4px; }
+.coord.file { bottom: 3px; right: 4px; }
+.sq.light .coord { color: #769656; }
+.sq.dark  .coord { color: #eeeed2; }
+
+.badge {
+  position: absolute;
+  z-index: 4;
+  top: 3%;
+  right: 3%;
+  width: 36%;
+  height: 36%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  font-size: max(11px, 2.6cqw);
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgba(0,0,0,.5);
+  pointer-events: none;
+}
+.badge.win    { background: #e5a50a; }
+.badge.mate,
+.badge.resign { background: #d64545; }
+.badge.draw   { background: #7a7a82; }
