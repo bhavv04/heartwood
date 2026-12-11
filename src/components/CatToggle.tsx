@@ -5,7 +5,7 @@ import Tip from "@/components/Tip";
 
 export default function CatToggle({ className = "" }: { className?: string }) {
   const { showCat, toggleCat } = useCat();
-  const label = showCat ? "Hide cat" : "Show cat";
+  const label = showCat ? "hide cat" : "show cat";
 
   return (
     <Tip text={label}>

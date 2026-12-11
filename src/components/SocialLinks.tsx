@@ -13,7 +13,7 @@ const icons = {
 } as const;
 
 const pages = [
-  { href: "/chess", label: "Play me at chess", Icon: FaChessKnight },
+  { href: "/chess", label: "play my bot at chess", Icon: FaChessKnight },
 ];
 
 const iconBtn =
@@ -46,8 +46,6 @@ export default function SocialLinks() {
       <li>
         <CatToggle className={iconBtn} />
       </li>
-
-      <li aria-hidden className="mx-1 h-5 w-px bg-muted/30" />
 
       {pages.map(({ href, label, Icon }) => (
         <li key={href}>
