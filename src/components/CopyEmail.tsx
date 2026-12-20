@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { FiCheck, FiMail } from "react-icons/fi";
-import Tip from "./Tip";
 
 export default function CopyEmail({
   email,
@@ -20,15 +18,8 @@ export default function CopyEmail({
   }
 
   return (
-    <Tip text={copied ? "Copied!" : "click to copy bhavdeepsa@gmail.com"}>
-      <button
-        type="button"
-        onClick={copy}
-        aria-label={copied ? "Email copied" : "Copy my email"}
-        className={className}
-      >
-        {copied ? <FiCheck size={18} /> : <FiMail size={18} />}
-      </button>
-    </Tip>
+    <button type="button" onClick={copy} className={className}>
+      {copied ? "copied!" : "email"}
+    </button>
   );
 }

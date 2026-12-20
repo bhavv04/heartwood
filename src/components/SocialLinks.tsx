@@ -1,45 +1,36 @@
-import Link from "next/link";
-import { FiFileText, FiGithub, FiLinkedin } from "react-icons/fi";
 import { site } from "@/content/site";
 import CatToggle from "@/components/CatToggle";
 import CopyEmail from "@/components/CopyEmail";
-import Tip from "@/components/Tip";
 
-const icons = {
-  github: FiGithub,
-  linkedin: FiLinkedin,
-  resume: FiFileText,
-} as const;
+const textBtn =
+  "inline-flex cursor-pointer items-center justify-center text-sm text-muted transition-colors hover:text-fg";
 
-const iconBtn =
-  "inline-flex h-8 w-8 items-center justify-center rounded-sm bg-line text-muted transition-colors hover:bg-fg hover:text-line";
+function Sep() {
+  return (
+    <span aria-hidden="true" className="text-sm text-muted">
+      /
+    </span>
+  );
+}
 
 export default function SocialLinks() {
   return (
-    <ul className="mt-3 flex items-center gap-2">
-      {site.socials.map((s, i) => {
-        const Icon = icons[s.icon];
-        return (
-          <li key={s.label}>
-            <Tip text={s.tip} align={i === 0 ? "start" : "center"}>
-              <a
-                href={s.href}
-                aria-label={s.label}
-                target="_blank"
-                rel="noreferrer"
-                className={iconBtn}
-              >
-                <Icon size={16} />
-              </a>
-            </Tip>
-          </li>
-        );
-      })}
-      <li>
-        <CopyEmail email={site.email} className={iconBtn} />
+    <ul className="my-2 flex items-center gap-2">
+      {site.socials.map((s, i) => (
+        <li key={s.label} className="flex items-center gap-2">
+          {i > 0 && <Sep />}
+          <a href={s.href} target="_blank" rel="noreferrer" className={textBtn}>
+            {s.label}
+          </a>
+        </li>
+      ))}
+      <li className="flex items-center gap-2">
+        <Sep />
+        <CopyEmail email={site.email} className={textBtn} />
       </li>
-      <li>
-        <CatToggle className={iconBtn} />
+      <li className="flex items-center gap-2">
+        <Sep />
+        <CatToggle className={textBtn} />
       </li>
     </ul>
   );

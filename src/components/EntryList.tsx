@@ -2,14 +2,27 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRef } from "react";
-import { FiArrowUpRight, FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { useEffect, useRef, useState } from "react";
+import { FiArrowUpRight } from "react-icons/fi";
 import type { Entry, Kind } from "@/lib/types";
 
 export type WorkEntry = Entry & { kind: Kind; image?: string };
 
+const navBtn =
+  "inline-flex cursor-pointer items-center justify-center text-sm text-muted transition-colors hover:text-fg";
+
 export default function EntryList({ entries }: { entries: WorkEntry[] }) {
   const row = useRef<HTMLUListElement>(null);
+  const [atEnd, setAtEnd] = useState(false);
+
+  const onScroll = () => {
+    const el = row.current;
+    if (!el) return;
+    setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+  };
+
+  useEffect(onScroll, [entries]);
+
   const scroll = (dir: 1 | -1) =>
     row.current?.scrollBy({
       left: dir * row.current.clientWidth * 0.8,
@@ -24,7 +37,12 @@ export default function EntryList({ entries }: { entries: WorkEntry[] }) {
     <div>
       <ul
         ref={row}
-        className="-mx-6 flex snap-x gap-3 overflow-x-auto px-6 pb-2 scroll-pl-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onScroll={onScroll}
+        className={`-mx-6 flex snap-x gap-3 overflow-x-auto px-6 pb-2 scroll-pl-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          atEnd
+            ? ""
+            : "[mask-image:linear-gradient(to_right,#000_calc(100%-4rem),transparent)]"
+        }`}
       >
         {entries.map((e) => (
           <li
@@ -50,7 +68,7 @@ export default function EntryList({ entries }: { entries: WorkEntry[] }) {
               )}
 
               <div className="absolute inset-x-0 bottom-0 flex items-center justify-between px-4 pb-3 pt-10 text-white">
-                <span className="truncate text-xs bg-stone-700 px-2 rounded-xl">
+                <span className="truncate text-xs bg-stone-900 px-2 rounded-xl">
                   {e.title}
                 </span>
                 <FiArrowUpRight size={16} aria-hidden />
@@ -60,21 +78,16 @@ export default function EntryList({ entries }: { entries: WorkEntry[] }) {
         ))}
       </ul>
 
-      <div className="mt-4 flex justify-end gap-2 px-2">
-        {[
-          { label: "Previous", dir: -1, Icon: FiChevronLeft },
-          { label: "Next", dir: 1, Icon: FiChevronRight },
-        ].map(({ label, dir, Icon }) => (
-          <button
-            key={label}
-            type="button"
-            aria-label={label}
-            onClick={() => scroll(dir as 1 | -1)}
-            className="grid h-8 w-8 place-items-center rounded-sm bg-line cursor-pointer text-muted transition-colors hover:bg-fg hover:text-line"
-          >
-            <Icon size={16} />
-          </button>
-        ))}
+      <div className="mt-4 flex items-center justify-end gap-2">
+        <button type="button" onClick={() => scroll(-1)} className={navBtn}>
+          previous
+        </button>
+        <span aria-hidden="true" className="select-none text-sm text-muted/50">
+          /
+        </span>
+        <button type="button" onClick={() => scroll(1)} className={navBtn}>
+          next
+        </button>
       </div>
     </div>
   );
