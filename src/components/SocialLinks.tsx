@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { FiFileText, FiGithub, FiLinkedin } from "react-icons/fi";
-import { FaChessKnight } from "react-icons/fa";
 import { site } from "@/content/site";
 import CatToggle from "@/components/CatToggle";
 import CopyEmail from "@/components/CopyEmail";
@@ -11,10 +10,6 @@ const icons = {
   linkedin: FiLinkedin,
   resume: FiFileText,
 } as const;
-
-const pages = [
-  { href: "/chess", label: "play my bot at chess", Icon: FaChessKnight },
-];
 
 const iconBtn =
   "inline-flex h-8 w-8 items-center justify-center rounded-sm bg-line text-muted transition-colors hover:bg-fg hover:text-line";
@@ -46,16 +41,6 @@ export default function SocialLinks() {
       <li>
         <CatToggle className={iconBtn} />
       </li>
-
-      {pages.map(({ href, label, Icon }) => (
-        <li key={href}>
-          <Tip text={label} align="center">
-            <Link href={href} aria-label={label} className={iconBtn}>
-              <Icon size={16} />
-            </Link>
-          </Tip>
-        </li>
-      ))}
     </ul>
   );
 }
