@@ -6,7 +6,7 @@ import { CatProvider } from "@/context/CatContext";
 import Oneko from "@/components/Oneko";
 import FooterScene from "@/components/Footerscene";
 import { Montserrat } from "next/font/google";
-import { Fredoka } from "next/font/google";
+import Starfield from "@/components/Starfield";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -19,8 +19,6 @@ const montserrat = Montserrat({
   weight: ["700", "800"],
   variable: "--font-montserrat",
 });
-
-const fun = Fredoka({ subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export const metadata: Metadata = {
   title: {
@@ -39,6 +37,7 @@ export default function RootLayout({
     <html lang="en" className={montserrat.variable} suppressHydrationWarning>
       <body className="font-sans antialiased">
         <CatProvider>
+          <Starfield />
           <main className="mx-auto max-w-2xl px-6 py-12">{children}</main>
           <FooterScene />
           <Oneko />
