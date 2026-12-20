@@ -43,7 +43,7 @@ export default function Starfield() {
     let nextShoot = 3;
 
     const build = () => {
-      stars = Array.from({ length: Math.round((w * h) / 12000) }, () => {
+      stars = Array.from({ length: Math.round((w * h) / 3500) }, () => {
         const r = Math.random();
         const tier: 0 | 1 | 2 = r < 0.75 ? 0 : r < 0.95 ? 1 : 2;
         return {
