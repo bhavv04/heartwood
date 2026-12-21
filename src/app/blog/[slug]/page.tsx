@@ -10,16 +10,6 @@ export function generateStaticParams() {
   return getPosts().map((p) => ({ slug: p.slug }));
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  const post = getPost(slug);
-  return post ? { title: post.title, description: post.summary } : {};
-}
-
 export default async function PostPage({
   params,
 }: {
@@ -38,7 +28,7 @@ export default async function PostPage({
               href="/"
               className="text-muted transition-colors duration-200 hover:text-sky-200"
             >
-              home
+              Home
             </Link>
           </li>
           <li aria-hidden className="text-muted/60">
@@ -49,7 +39,7 @@ export default async function PostPage({
               href="/blog"
               className="text-muted transition-colors duration-200 hover:text-sky-200"
             >
-              logbook
+              Logbook
             </Link>
           </li>
           <li aria-hidden className="text-muted/60">
@@ -61,12 +51,8 @@ export default async function PostPage({
         </ol>
       </nav>
 
-      <h1 className="mt-4 text-2xl font-semibold">{post.title}</h1>
+      <h1 className="mt-8 text-2xl font-semibold">{post.title}</h1>
       {post.summary && <p className="my-1 text-muted">{post.summary}</p>}
-
-      <time dateTime={post.date} className="my-2 block text-sm text-muted">
-        {post.date}
-      </time>
 
       <div className="my-4">
         <Prose>

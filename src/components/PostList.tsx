@@ -12,7 +12,7 @@ export default function PostList({ posts }: { posts: Item[] }) {
     <ul className="space-y-3">
       {posts.map((p) => (
         <li key={p.slug}>
-          <Link href={`/blog/${p.slug}`} className="group flex gap-4 text-sm">
+          <Link href={`/blog/${p.slug}`} className="group flex gap-4 text-md">
             <time dateTime={p.date} className="w-24 shrink-0 text-muted">
               {p.date}
             </time>

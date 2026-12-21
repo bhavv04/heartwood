@@ -1,12 +1,16 @@
+import Image from "next/image";
+import Link from "next/link";
+import { FaTools } from "react-icons/fa";
+import { GiPolarBear } from "react-icons/gi";
 import { site } from "@/content/site";
 import { getEntries } from "@/lib/content";
+import { getPosts } from "@/lib/blog";
 import Section from "@/components/Section";
 import SocialLinks from "@/components/SocialLinks";
 import EntryList, { type WorkEntry } from "@/components/EntryList";
+import PostList from "@/components/PostList";
 import ConstellationDiagram from "@/components/ConstellationDiagram";
 import FooterQuote from "@/components/FooterQuote";
-import { FaTools } from "react-icons/fa";
-import Image from "next/image";
 
 export default function Home() {
   const work: WorkEntry[] = [
@@ -14,9 +18,14 @@ export default function Home() {
     ...getEntries("research").map((e) => ({ ...e, kind: "research" as const })),
   ];
 
+  const allPosts = getPosts();
+  const latestPosts = allPosts
+    .slice(0, 3)
+    .map(({ content: _content, ...rest }) => rest);
+
   return (
     <>
-      <header className="">
+      <header>
         <Image
           src="/picture.jpeg"
           alt={site.name}
@@ -40,6 +49,19 @@ export default function Home() {
 
       <Section title="Selected Work" icon={<FaTools size={21} aria-hidden />}>
         <EntryList entries={work} />
+      </Section>
+
+      <Section title="Logbook" icon={<GiPolarBear size={21} aria-hidden />}>
+        <PostList posts={latestPosts} />
+
+        {allPosts.length > 3 && (
+          <Link
+            href="/blog"
+            className="mt-4 inline-block text-sm text-muted underline decoration-current/30 underline-offset-4 transition-colors hover:text-sky-200"
+          >
+            see more
+          </Link>
+        )}
       </Section>
 
       <FooterQuote />

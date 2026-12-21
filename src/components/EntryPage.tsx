@@ -15,8 +15,8 @@ const LINK_ICONS: Record<string, IconType> = {
 };
 
 const SECTION_LABELS: Record<string, string> = {
-  projects: "projects",
-  research: "research",
+  projects: "Projects",
+  research: "Research",
 };
 
 export default function EntryPage({
@@ -39,7 +39,7 @@ export default function EntryPage({
               href="/"
               className="text-muted transition-colors duration-200 hover:text-sky-200"
             >
-              home
+              Home
             </Link>
           </li>
           <li aria-hidden className="text-muted/60">

@@ -3,13 +3,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { FiArrowUpRight } from "react-icons/fi";
+import { FaGithub } from "react-icons/fa6";
+import { FiArrowUpRight, FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { RiExternalLinkLine } from "react-icons/ri";
 import type { Entry, Kind } from "@/lib/types";
 
-export type WorkEntry = Entry & { kind: Kind; image?: string };
-
-const navBtn =
-  "inline-flex cursor-pointer items-center justify-center text-sm text-muted transition-colors hover:text-sky-200";
+export type WorkEntry = Entry & {
+  kind: Kind;
+  image?: string;
+  links?: { label: string; href: string }[];
+};
 
 export default function EntryList({ entries }: { entries: WorkEntry[] }) {
   const row = useRef<HTMLUListElement>(null);
@@ -66,27 +69,56 @@ export default function EntryList({ entries }: { entries: WorkEntry[] }) {
                   project image
                 </span>
               )}
-
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between px-4 pb-3 pt-10 text-white">
-                <span className="truncate text-xs bg-stone-900 px-2 rounded-xl">
-                  {e.title}
-                </span>
-                <FiArrowUpRight size={16} aria-hidden />
-              </div>
             </Link>
+
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <Link
+                href={`/${e.kind}/${e.slug}`}
+                className="truncate text-sm hover:text-sky-200"
+              >
+                {e.title}
+              </Link>
+
+              <div className="flex shrink-0 gap-2">
+                {e.links?.map((l) => (
+                  <a
+                    key={l.href}
+                    href={l.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`${e.title} ${l.label}`}
+                    title={l.label}
+                    className="rounded-sm py-2 text-muted hover:text-sky-200"
+                  >
+                    {l.label === "GitHub" ? (
+                      <FaGithub aria-hidden />
+                    ) : (
+                      <RiExternalLinkLine aria-hidden />
+                    )}
+                  </a>
+                ))}
+              </div>
+            </div>
           </li>
         ))}
       </ul>
 
-      <div className="mt-4 flex items-center justify-end gap-2">
-        <button type="button" onClick={() => scroll(-1)} className={navBtn}>
-          previous
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => scroll(-1)}
+          aria-label="previous"
+          className="cursor-pointer rounded-sm bg-line p-2 text-muted hover:text-sky-200"
+        >
+          <FiChevronLeft aria-hidden />
         </button>
-        <span aria-hidden="true" className="select-none text-sm text-muted/50">
-          /
-        </span>
-        <button type="button" onClick={() => scroll(1)} className={navBtn}>
-          next
+        <button
+          type="button"
+          onClick={() => scroll(1)}
+          aria-label="next"
+          className="cursor-pointer rounded-sm bg-line p-2 text-muted hover:text-sky-200"
+        >
+          <FiChevronRight aria-hidden />
         </button>
       </div>
     </div>

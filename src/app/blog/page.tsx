@@ -4,11 +4,6 @@ import { GiPolarBear } from "react-icons/gi";
 import PostList from "@/components/PostList";
 import { getPosts } from "@/lib/blog";
 
-export const metadata = {
-  title: "Blog",
-  description: "Notes on what I'm building and learning.",
-};
-
 export default function BlogPage() {
   const posts = getPosts().map(({ content: _content, ...rest }) => rest);
 
@@ -21,14 +16,14 @@ export default function BlogPage() {
               href="/"
               className="text-muted transition-colors duration-200 hover:text-sky-200"
             >
-              home
+              Home
             </Link>
           </li>
           <li aria-hidden className="text-muted/60">
             <FiChevronRight size={14} />
           </li>
           <li aria-current="page" className="min-w-0 truncate">
-            logbook
+            Logbook
           </li>
         </ol>
       </nav>
