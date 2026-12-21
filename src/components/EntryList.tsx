@@ -9,7 +9,7 @@ import type { Entry, Kind } from "@/lib/types";
 export type WorkEntry = Entry & { kind: Kind; image?: string };
 
 const navBtn =
-  "inline-flex cursor-pointer items-center justify-center text-sm text-muted transition-colors hover:text-fg";
+  "inline-flex cursor-pointer items-center justify-center text-sm text-muted transition-colors hover:text-sky-200";
 
 export default function EntryList({ entries }: { entries: WorkEntry[] }) {
   const row = useRef<HTMLUListElement>(null);

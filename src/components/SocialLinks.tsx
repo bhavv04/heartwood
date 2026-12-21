@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { site } from "@/content/site";
 import CatToggle from "@/components/CatToggle";
 import CopyEmail from "@/components/CopyEmail";
 
 const textBtn =
-  "inline-flex cursor-pointer items-center justify-center text-sm text-muted transition-colors hover:text-fg";
+  "inline-flex cursor-pointer items-center justify-center text-sm text-muted transition-colors hover:text-sky-200";
 
 function Sep() {
   return (
@@ -24,6 +25,12 @@ export default function SocialLinks() {
           </a>
         </li>
       ))}
+      <li className="flex items-center gap-2">
+        <Sep />
+        <Link href="/blog" className={textBtn}>
+          blog
+        </Link>
+      </li>
       <li className="flex items-center gap-2">
         <Sep />
         <CopyEmail email={site.email} className={textBtn} />

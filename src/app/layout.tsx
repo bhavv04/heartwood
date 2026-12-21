@@ -35,10 +35,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={montserrat.variable} suppressHydrationWarning>
-      <body className="font-sans antialiased">
+      <body className="flex min-h-screen flex-col font-sans antialiased">
         <CatProvider>
           <Starfield />
-          <main className="mx-auto max-w-2xl px-6 py-12">{children}</main>
+          <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
+            {children}
+          </main>
           <FooterScene />
           <Oneko />
         </CatProvider>

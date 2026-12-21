@@ -15,8 +15,8 @@ const LINK_ICONS: Record<string, IconType> = {
 };
 
 const SECTION_LABELS: Record<string, string> = {
-  projects: "Projects",
-  research: "Research",
+  projects: "projects",
+  research: "research",
 };
 
 export default function EntryPage({
@@ -34,6 +34,17 @@ export default function EntryPage({
     <>
       <nav aria-label="Breadcrumb" className="text-sm">
         <ol className="flex items-center gap-1.5">
+          <li>
+            <Link
+              href="/"
+              className="text-muted transition-colors duration-200 hover:text-sky-200"
+            >
+              home
+            </Link>
+          </li>
+          <li aria-hidden className="text-muted/60">
+            <FiChevronRight size={14} />
+          </li>
           <li>
             <Link
               href="/"

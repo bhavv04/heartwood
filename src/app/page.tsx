@@ -23,7 +23,7 @@ export default function Home() {
           width={96}
           height={96}
           priority
-          className="mb-4 h-12 w-12 rounded-lg object-cover bg-white"
+          className="mb-4 h-12 w-12 rounded-lg object-cover"
         />
         <h1 className="text-xl font-semibold">{site.name}</h1>
         <p className="text-muted">{site.tagline}</p>
