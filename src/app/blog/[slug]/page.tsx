@@ -61,15 +61,12 @@ export default async function PostPage({
         </ol>
       </nav>
 
-      <time
-        dateTime={post.date}
-        className="my-2 block text-sm text-muted text-right"
-      >
+      <h1 className="mt-4 text-2xl font-semibold">{post.title}</h1>
+      {post.summary && <p className="my-1 text-muted">{post.summary}</p>}
+
+      <time dateTime={post.date} className="my-2 block text-sm text-muted">
         {post.date}
       </time>
-
-      <h1 className="text-2xl font-semibold">{post.title}</h1>
-      {post.summary && <p className="my-1 text-muted">{post.summary}</p>}
 
       <div className="my-4">
         <Prose>

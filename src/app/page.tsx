@@ -30,7 +30,7 @@ export default function Home() {
         <SocialLinks />
       </header>
 
-      <div className="space-y-4">
+      <div className="my-3">
         <p>{site.bio}</p>
       </div>
 

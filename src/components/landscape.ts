@@ -338,16 +338,6 @@ export function createLandscape() {
     /* mountains */
     buckets = Array.from({ length: 12 }, () => []);
     const ridges = LAYERS.map((L) => buildRidge(cols, L));
-    // An empty dirt path: it climbs from the bottom edge towards the horizon,
-    // narrowing and winding a little. No trees or grass grow on it.
-    const pathTop = GROUND - 1;
-    const pcx = Math.round(cols * 0.64);
-    const pathT = (y: number) => clamp((y - pathTop) / (ROWS - 1 - pathTop));
-    const pathC = (y: number) =>
-      pcx + Math.sin((y - pathTop) * 0.45) * 3 + (y - pathTop) * 0.35;
-    const pathHw = (y: number) => 2.2 + pathT(y) * 9;
-    const onPath = (x: number, y: number, margin = 0) =>
-      Math.abs(x - pathC(y)) < pathHw(y) + margin;
     const ground = new Int16Array(cols);
     for (let x = 0; x < cols; x++)
       ground[x] = GROUND - 1 + Math.round(2 * vnoise(x * 0.05, 77));
@@ -359,15 +349,6 @@ export function createLandscape() {
       for (let y = Math.min(...rs); y < ROWS; y++) {
         // ground band
         if (y >= g) {
-          if (onPath(x, y)) {
-            const soft = clamp(
-              (pathHw(y) - Math.abs(x - pathC(y))) / 1.5 + 0.4,
-            );
-            const pd =
-              0.93 * soft * (0.85 + 0.3 * vnoise((x + y * 0.6) * 0.3, 83));
-            if (bay(x, y) < pd) buckets[9].push(x, y);
-            continue;
-          }
           const d = GROUND_DENS * (0.8 + 0.4 * vnoise((x * 0.5 + y) * 0.2, 41));
           if (bay(x, y) < d) buckets[7].push(x, y);
           continue;
@@ -438,9 +419,7 @@ export function createLandscape() {
       const by = GROUND + 2 + depth;
       const h = Math.round(9 + depth * 2.7 + rnd() * 4);
       const slim = 0.75 + rnd() * 0.55;
-      const tr = buildTree(cx, by, h, rnd, slim, 1 - depth / 6);
-      if (onPath(cx, by, 3)) continue; // keep the path clear
-      trees.push(tr);
+      trees.push(buildTree(cx, by, h, rnd, slim, 1 - depth / 6));
     }
     trees.sort((a, b) => a.by - b.by || a.cx - b.cx); // far trees first
 
@@ -510,13 +489,9 @@ export function createLandscape() {
     ) => {
       for (let x = 0; x < cols; x++) {
         if (rnd() < skip) continue;
-        const onP = onPath(x, base, -0.5);
-        if (onP && rnd() > 0.06) continue;
         blades.push({
           x,
-          h: onP
-            ? 1 + Math.floor(rnd() * 2)
-            : minH + Math.floor(rnd() ** pow * span),
+          h: minH + Math.floor(rnd() ** pow * span),
           lean: (rnd() - 0.5) * 2,
           phase: rnd() * 6.28,
           push: 0,
