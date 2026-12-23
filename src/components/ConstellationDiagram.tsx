@@ -119,6 +119,15 @@ const PROJECTS: Project[] = [
     a: "middle",
   },
   {
+    name: "Evalr",
+    x: 250,
+    y: 120,
+    langs: ["Rust", "TypeScript"],
+    lx: 250,
+    ly: 110,
+    a: "middle",
+  },
+  {
     name: "Collatz Explorer",
     x: 320,
     y: 215,
@@ -183,15 +192,6 @@ const PROJECTS: Project[] = [
     langs: ["Python"],
     lx: 610,
     ly: 270,
-    a: "middle",
-  },
-  {
-    name: "Quantum drug binding",
-    x: 545,
-    y: 290,
-    langs: ["Python"],
-    lx: 545,
-    ly: 310,
     a: "middle",
   },
 ];
