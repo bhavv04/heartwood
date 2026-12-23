@@ -11,6 +11,7 @@ import EntryList, { type WorkEntry } from "@/components/EntryList";
 import PostList from "@/components/PostList";
 import ConstellationDiagram from "@/components/ConstellationDiagram";
 import FooterQuote from "@/components/FooterQuote";
+import Now from "@/components/Now";
 
 export default function Home() {
   const work: WorkEntry[] = [
@@ -39,9 +40,12 @@ export default function Home() {
         <SocialLinks />
       </header>
 
-      <div className="my-3">
+      <div className="space-y-3 my-3">
         <p>{site.bio}</p>
+        <p>{site.interests}</p>
       </div>
+
+      <Now />
 
       <div className="my-4">
         <ConstellationDiagram />
