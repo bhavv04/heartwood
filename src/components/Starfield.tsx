@@ -310,11 +310,11 @@ export default function Starfield() {
         ty = s.y - uy * len;
       const half = 1.4 * s.size;
 
-      // tapered tail fading from white to blue
+      // tapered white tail fading out
       const tail = ctx.createLinearGradient(s.x, s.y, tx, ty);
       tail.addColorStop(0, "rgba(255,255,255,0.95)");
-      tail.addColorStop(0.3, "rgba(188,210,255,0.5)");
-      tail.addColorStop(1, "rgba(130,160,255,0)");
+      tail.addColorStop(0.3, "rgba(255,255,255,0.35)");
+      tail.addColorStop(1, "rgba(255,255,255,0)");
       ctx.globalAlpha = env;
       ctx.fillStyle = tail;
       ctx.beginPath();
@@ -327,8 +327,8 @@ export default function Starfield() {
       const r = 9 * s.size;
       const glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r);
       glow.addColorStop(0, "rgba(255,255,255,1)");
-      glow.addColorStop(0.25, "rgba(200,220,255,0.6)");
-      glow.addColorStop(1, "rgba(188,210,255,0)");
+      glow.addColorStop(0.25, "rgba(255,255,255,0.45)");
+      glow.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
@@ -337,7 +337,7 @@ export default function Starfield() {
 
     const drawSpark = (p: Spark) => {
       ctx.globalAlpha = 0.7 * (1 - p.age / p.life);
-      ctx.fillStyle = "#dbe6ff";
+      ctx.fillStyle = "#fff";
       ctx.fillRect(p.x - 0.75, p.y - 0.75, 1.5, 1.5);
     };
 
