@@ -1,42 +1,34 @@
-/* Dithered pixel-art footer scene: layered mountains, mist, a dense pine forest
-   and grass. Birds hide inside the trees until you click one, then they burst
-   out of the foliage and fly off.
-   Pure canvas drawing, no React. Night palette only. */
+/* Dithered night-time footer scene: mountains, mist, pine forest and grass.
+   Click a tree and the birds hidden in it burst out. Pure canvas, no React. */
 
 export const P = 4; // cell pitch (css px)
-export const DOT = 2; // dither dot size (css px)
-export const ROWS = 60; // scene height in cells (= 240px)
+export const DOT = 1.5; // dither dot size (css px)
+export const ROWS = 60; // scene height in cells
 
-const GROUND = 50; // first row of the ground band
+export type Pointer = { x: number; y: number } | null; // in cells
+type Ctx = Pick<
+  CanvasRenderingContext2D,
+  "fillStyle" | "globalAlpha" | "fillRect" | "clearRect"
+>;
 
-type Ctx = {
-  fillStyle: string | CanvasGradient | CanvasPattern;
-  globalAlpha: number;
-  fillRect(x: number, y: number, w: number, h: number): void;
-  clearRect(x: number, y: number, w: number, h: number): void;
-};
-
-/* ------------------------------ helpers ---------------------------- */
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
-  (v) => (v + 0.5) / 16,
-);
-const bay = (x: number, y: number) => BAYER[((y & 3) << 2) | (x & 3)];
+/* helpers */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const bay = (x: number, y: number) =>
+  (BAYER[((y & 3) << 2) | (x & 3)] + 0.5) / 16;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const OFF = (P - DOT) / 2;
+const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 const dot = (ctx: Ctx, x: number, y: number) =>
-  ctx.fillRect(x * P + OFF, y * P + OFF, DOT, DOT);
-
+  ctx.fillRect(x * P + (P - DOT) / 2, y * P + (P - DOT) / 2, DOT, DOT);
 const rgb = (h: string) =>
   [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const lerp3 = (a: number[], b: number[], t: number) =>
+const palette = (s: string) => s.split(" ").map(rgb);
+const mix = (a: number[], b: number[], t: number) =>
   a.map((v, i) => v + (b[i] - v) * t);
-const css = (c: number[]) => `rgb(${c.map((v) => Math.round(v)).join(",")})`;
+const css = (c: number[]) => `rgb(${c.map(Math.round).join(",")})`;
 
 // seeded random numbers, so the scene looks the same on every load
-function rng(seed: number) {
-  let s = seed;
-  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
-}
+const rng = (s: number) => () =>
+  (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
 
 // 1D value noise
 const hash = (n: number, seed: number) => {
@@ -46,28 +38,19 @@ const hash = (n: number, seed: number) => {
 };
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const vnoise = (x: number, seed: number) => {
-  const i = Math.floor(x),
-    f = x - i;
-  return hash(i, seed) + (hash(i + 1, seed) - hash(i, seed)) * smooth(f);
+  const i = Math.floor(x);
+  return hash(i, seed) + (hash(i + 1, seed) - hash(i, seed)) * smooth(x - i);
 };
 
-/* ------------------------------ terrain ---------------------------- */
-// Three mountain ranges (far -> near) plus a dense ground band, all in one
-// monochrome dot-matrix style: a regular grid of dots with a few left out.
-//   - the ridge line itself is the darkest (night: brightest) row of dots
-//   - slopes facing the light (upper left) are lighter, with diagonal gullies
-//     running down them so the rock looks faceted
-//   - dots are a little sparser near the tips and thicker lower down
-//   - a thin band of mist sits in each valley, so the ranges separate in depth
+/* terrain: three mountain ranges (far -> near) over a ground band */
 type Layer = {
-  base: number; // row of the valleys
-  rise: number; // how many rows the tallest peaks climb above the valleys
-  gap: number; // average distance between peaks, in cells
+  base: number; // valley row
+  rise: number; // tallest peak height
+  gap: number; // average peak spacing
   seed: number;
-  dens: number; // dot density
-  snow?: number; // snow starts this fraction of `rise` above the valleys; only
-  //               peaks tall enough to reach it get a cap (none = no snow)
-  extra?: number[][]; // feature peaks: [x as a fraction of the width, height, steepness]
+  dens: number;
+  snow?: number; // snow line, as a fraction of rise
+  extra?: number[][]; // [x as fraction of width, height, steepness]
 };
 const LAYERS: Layer[] = [
   {
@@ -93,80 +76,59 @@ const LAYERS: Layer[] = [
   },
   { base: 51, rise: 12, gap: 24, seed: 21, dens: 0.9 },
 ];
-const GROUND_DENS = 0.7;
-const MIST_H = 9; // rows of mist above each nearer range's valley floor
+const GROUND = 50;
+const MIST_H = 11;
+// lit/shade for each range (0-5), ridge 6, ground 7, mist 8, snow lit 9, snow shade 10
+const TERRAIN = palette(
+  "#3c4a6e #283350 #51628a #34425f #3f6b6e #2a4a50 #7f93bf #3d5a45 #3a4766 #cfd9f2 #8e9cc4",
+);
 
-// A skyline is a row of triangular peaks (random heights and steepness) joined
-// where they meet, with fine noise on top so the slopes look rocky and jagged.
+// a skyline: triangular peaks with rocky noise on top
 function buildRidge(cols: number, L: Layer) {
   const rnd = rng(L.seed);
-  const peaks: number[][] = []; // [x, height, steepness]
+  const peaks: number[][] = [];
   for (let x = -L.gap; x < cols + L.gap; x += L.gap * (0.6 + 0.8 * rnd()))
     peaks.push([x, L.rise * (0.4 + 0.6 * rnd()), 0.6 + 0.5 * rnd()]);
   for (const [fx, h, sp] of L.extra ?? []) peaks.push([fx * cols, h, sp]);
-  const out = new Int16Array(cols + 8);
-  for (let i = 0; i < cols + 8; i++) {
+  return Int16Array.from({ length: cols + 8 }, (_, i) => {
     const x = i - 4;
-    let v = 0;
-    for (const [px, ph, sp] of peaks)
-      v = Math.max(v, ph - Math.abs(x - px) * sp);
+    let v = Math.max(
+      0,
+      ...peaks.map(([px, ph, sp]) => ph - Math.abs(x - px) * sp),
+    );
     v +=
       (vnoise(x * 0.3, L.seed + 1) - 0.5) * 4 +
       (vnoise(x * 0.09, L.seed + 2) - 0.5) * 5;
-    out[i] = Math.max(2, Math.round(L.base - Math.max(0, v)));
-  }
-  return out;
+    return Math.max(2, Math.round(L.base - Math.max(0, v)));
+  });
 }
 
-// colour buckets: [far lit, far shade, mid lit, mid shade, foothills lit,
-//                  foothills shade, ridge line, ground, mist, path,
-//                  snow lit, snow shade]
-// Kept dim on purpose: nothing in the scene goes anywhere near white, apart
-// from the snow caps, which are the lightest thing on the mountains.
-// Night: a moonlit blue-teal palette at about the same brightness as the old
-// greys, so it stays dim but isn't colourless.
-const TERRAIN = [
-  "#3c4a6e", // far lit
-  "#283350", // far shade
-  "#51628a", // mid lit
-  "#34425f", // mid shade
-  "#3f6b6e", // foothills lit (teal)
-  "#2a4a50", // foothills shade
-  "#7f93bf", // ridge line
-  "#3d5a45", // ground (dark green)
-  "#3a4766", // mist
-  "#857b72", // path (dim warm sand)
-  "#cfd9f2", // snow lit (cool white)
-  "#8e9cc4", // snow shade
-].map(rgb);
-
-/* ------------------------------ trees ------------------------------ */
-// [highlight, light, body, shadow]
-const TREE = ["#5c8f8a", "#3f6a68", "#2a4a4c", "#16292f"].map(rgb);
-// far trees fade toward this, which gives the forest some depth
-const FOG = rgb("#3a4766"); // matches the night mist
-// share of dots kept per tone: highlights are the sparsest, so the foliage
-// reads as a stipple of dots rather than a solid mass
+/* trees */
+const TREE = palette("#5c8f8a #3f6a68 #2a4a4c #16292f"); // highlight -> shadow
 const TREE_DENS = [0.6, 0.78, 0.92, 1];
+const FOG = rgb("#3a4766");
+const MOONLIGHT = rgb("#96b9d7"); // hover tint
+const MIN_EXPOSED = 14; // cells that must show for a tree to be kept
 
-type Nest = { dx: number; dy: number }; // a spot inside the foliage, relative to (cx, by)
+type Cell = { dx: number; dy: number };
 type Tree = {
-  cx: number; // trunk column
-  by: number; // base row (bottom of the trunk)
-  h: number; // foliage height in rows
+  cx: number;
+  by: number;
+  h: number;
   fog: number; // 0 = near, 1 = far
-  tones: number[][]; // flat [x, y, ...] per tone, relative to (cx, by)
-  keys: Set<number>; // occupied cells, for hit-testing
-  nests: Nest[]; // where hidden birds sit
-  shake: number; // 1 right after a click, decays to 0
-  glow: number; // hover
+  cells: Map<number, number>; // cell key -> tone
+  tones: number[][]; // flat [x, y, ...] per tone
+  nests: Cell[];
+  shake: number;
+  glow: number;
 };
-const MIN_EXPOSED = 14; // cells of a tree that must show for it to be kept
 const keyOf = (x: number, y: number) => (y + 64) * 64 + (x + 32);
+const cellOf = (k: number): Cell => ({
+  dx: (k % 64) - 32,
+  dy: Math.floor(k / 64) - 64,
+});
 
-// A pine is a stack of overlapping tiers. Each tier has a ragged edge (left and
-// right jitter independently), drooping tips on its lowest row, and is lit from
-// the left with a shadowed underside, so the tree looks layered and a bit wind-worn.
+// a pine: stacked ragged tiers, lit from the left
 function buildTree(
   cx: number,
   by: number,
@@ -176,13 +138,14 @@ function buildTree(
   fog: number,
 ): Tree {
   const cells = new Map<number, number>();
+  const set = (x: number, y: number, tone: number) =>
+    cells.set(keyOf(x, y), tone);
   const tiers = Math.max(4, Math.round(h / 3.6));
-  const th = Math.round(h * 0.34 + 2); // tier height
+  const th = Math.round(h * 0.34 + 2);
   const step = (h - th) / (tiers - 1);
-  const top0 = -(h + 3);
 
   for (let i = 0; i < tiers; i++) {
-    const top = Math.round(top0 + i * step);
+    const top = Math.round(-(h + 3) + i * step);
     const hwMax = slim * h * (0.1 + 0.2 * (i / (tiers - 1)) ** 0.85) + 1;
     for (let j = 0; j < th; j++) {
       const y = top + j;
@@ -190,108 +153,81 @@ function buildTree(
       let wl = Math.floor(hw + rnd() * 0.9),
         wr = Math.floor(hw + rnd() * 0.9);
       if (j === th - 1) {
-        // drooping branch tips
+        // drooping tips
         wl += rnd() < 0.6 ? 1 : 0;
         wr += rnd() < 0.6 ? 1 : 0;
       }
       for (let x = -wl; x <= wr; x++) {
-        // lit from the left, darker to the right and on each tier's underside
         let f = (x / Math.max(hw, 1) + 1) * 1.05 + 0.15 + (j / th) * 0.45;
         f += (rnd() - 0.5) * 0.3;
         if (j >= th - 2) f += j === th - 1 ? 1 : 0.5;
-        const tone = clamp(
-          Math.floor(f) + (bay(x, y) < f - Math.floor(f) ? 1 : 0),
-          0,
-          3,
+        set(
+          x,
+          y,
+          clamp(Math.floor(f) + (bay(x, y) < f - Math.floor(f) ? 1 : 0), 0, 3),
         );
-        cells.set(keyOf(x, y), tone);
       }
     }
   }
-
-  // trunk with a small root flare
+  // trunk and root flare
   for (let y = -3; y <= 0; y++) {
-    cells.set(keyOf(-1, y), 2);
-    cells.set(keyOf(0, y), 3);
+    set(-1, y, 2);
+    set(0, y, 3);
   }
-  cells.set(keyOf(-2, 0), 2);
-  cells.set(keyOf(1, 0), 3);
+  set(-2, 0, 2);
+  set(1, 0, 3);
 
   const tones: number[][] = [[], [], [], []];
-  const foliage: Nest[] = [];
+  const crown: Cell[] = [];
   cells.forEach((tone, k) => {
-    const x = (k % 64) - 32,
-      y = Math.floor(k / 64) - 64;
-    tones[tone].push(x, y);
-    if (y < -4) foliage.push({ dx: x, dy: y }); // inside the crown, not the trunk
+    const c = cellOf(k);
+    tones[tone].push(c.dx, c.dy);
+    if (c.dy < -4) crown.push(c);
   });
-  // a few random spots inside the crown for the hidden birds
-  const nests: Nest[] = [];
-  for (let i = 0; i < 3 && foliage.length; i++)
-    nests.push(foliage[Math.floor(rnd() * foliage.length)]);
+  // hiding spots for birds (there is always a crown to pick from)
+  const nests = [0, 1, 2].map(() => crown[Math.floor(rnd() * crown.length)]);
 
-  return {
-    cx,
-    by,
-    h,
-    fog,
-    tones,
-    keys: new Set(cells.keys()),
-    nests,
-    shake: 0,
-    glow: 0,
-  };
+  return { cx, by, h, fog, cells, tones, nests, shake: 0, glow: 0 };
 }
 
-/* ------------------------------ birds ------------------------------ */
-// Minimal birds: a thin one-colour "v" of 2px pixels whose wings beat
-// up -> level -> down -> level.
+/* birds */
 const BIRD_PX = 2; // css px per sprite pixel
+const LEVEL = [".......", "##...##", "..###..", "......."];
 const BIRD_FRAMES = [
-  ["#.....#", ".#...#.", "..#.#..", "...#..."], // wings up
-  [".......", "##...##", "..###..", "......."], // level
-  ["...#...", "..#.#..", ".#...#.", "#.....#"], // wings down
-  [".......", "##...##", "..###..", "......."], // level
+  ["#.....#", ".#...#.", "..#.#..", "...#..."], // up
+  LEVEL,
+  ["...#...", "..#.#..", ".#...#.", "#.....#"], // down
+  LEVEL,
 ];
-const BIRD_W = 7;
-const BIRD_H = 4;
 const BIRD = rgb("#c8d2ea");
 
-// hidden: inside a tree, not drawn. flee: flying away. gone: left the scene for
-// good (a tree gives up its birds once, the first time it is shaken).
-type BirdState = "hidden" | "flee" | "gone";
 type Bird = {
   tree: number;
-  nest: Nest;
-  state: BirdState;
+  nest: Cell;
+  state: "hidden" | "flee" | "gone";
   x: number;
   y: number;
   vx: number;
   vy: number;
   dir: number;
   phase: number;
-  scareAt: number; // time the bird bursts out (0 = not startled)
+  scareAt: number; // 0 = not startled
 };
 
-/** Draw a bird sprite centred on (cx, cy), in css px. */
-function drawBird(
-  ctx: Ctx,
-  frame: string[],
-  cx: number,
-  cy: number,
-  flip: boolean,
-) {
-  const x0 = Math.round((cx - (BIRD_W * BIRD_PX) / 2) / BIRD_PX) * BIRD_PX;
-  const y0 = Math.round((cy - (BIRD_H * BIRD_PX) / 2) / BIRD_PX) * BIRD_PX;
-  frame.forEach((row, j) => {
-    for (let i = 0; i < BIRD_W; i++) {
-      if (row[flip ? BIRD_W - 1 - i : i] !== "#") continue;
-      ctx.fillRect(x0 + i * BIRD_PX, y0 + j * BIRD_PX, BIRD_PX, BIRD_PX);
-    }
-  });
+function drawBird(ctx: Ctx, frame: string[], cx: number, cy: number) {
+  const snap = (v: number) => Math.round(v / BIRD_PX) * BIRD_PX;
+  const x0 = snap(cx - (7 * BIRD_PX) / 2),
+    y0 = snap(cy - (4 * BIRD_PX) / 2);
+  frame.forEach((row, j) =>
+    [...row].forEach((c, i) => {
+      // every frame is symmetric, so no flipping is needed
+      if (c === "#")
+        ctx.fillRect(x0 + i * BIRD_PX, y0 + j * BIRD_PX, BIRD_PX, BIRD_PX);
+    }),
+  );
 }
 
-// needles / leaves shaken loose from a tree when it is clicked
+/* falling needles */
 type Leaf = {
   x: number;
   y: number;
@@ -300,29 +236,30 @@ type Leaf = {
   life: number;
   max: number;
   tone: number;
+  fog: number;
 };
 
-/* ------------------------------ grass ------------------------------ */
-// A strip of blades along the bottom edge, drawn in front of the trees. They
-// sway in a travelling wind with the odd stronger gust, and bend away from the
-// pointer.
+/* grass */
 type Blade = {
   x: number;
-  h: number; // height in cells
-  lean: number; // resting lean
+  h: number;
+  lean: number;
   phase: number;
-  push: number; // eased bend away from the pointer
-  base: number; // row the blade grows from
-  layer: 0 | 1 | 2; // 0 = rearmost (hazy), 1 = middle, 2 = front
+  push: number;
+  base: number;
+  layer: number;
 };
-const GRASS_BASE = ROWS - 1; // bottom row
-const GRASS = ["#456049", "#79a083"].map(rgb);
-const GRASS_BACK = ["#34503c", "#587a62"].map(rgb);
-// rearmost layer: the haziest of all
-const GRASS_MID = ["#2a3f35", "#456352"].map(rgb);
-
-/* ------------------------------ scene ------------------------------ */
-export type Pointer = { x: number; y: number } | null; // in cells
+const GRASS_BASE = ROWS - 1;
+// rear (haziest) -> front, each [stem, tip]
+const GRASS = ["#2a3f35 #456352", "#34503c #587a62", "#456049 #79a083"].map(
+  palette,
+);
+// per layer: [row, skip chance, min height, height span, skew]
+const GRASS_ROWS = [
+  [GRASS_BASE - 4, 0.55, 3, 9, 1.6],
+  [GRASS_BASE - 2, 0.4, 4, 10, 1.6],
+  [GRASS_BASE, 0.3, 2, 9, 1.8],
+];
 
 export function createLandscape() {
   let buckets: number[][] = [];
@@ -336,66 +273,52 @@ export function createLandscape() {
   /** Build everything for a canvas `cols` cells wide. Call again on resize. */
   function layout(cols: number) {
     /* mountains */
-    buckets = Array.from({ length: 12 }, () => []);
+    buckets = TERRAIN.map(() => []);
     const ridges = LAYERS.map((L) => buildRidge(cols, L));
-    const ground = new Int16Array(cols);
-    for (let x = 0; x < cols; x++)
-      ground[x] = GROUND - 1 + Math.round(2 * vnoise(x * 0.05, 77));
-
     for (let x = 0; x < cols; x++) {
       const i = x + 4;
-      const g = ground[x];
+      const g = GROUND - 1 + Math.round(2 * vnoise(x * 0.05, 77));
       const rs = ridges.map((a) => a[i]);
       for (let y = Math.min(...rs); y < ROWS; y++) {
-        // ground band
+        const put = (b: number) => buckets[b].push(x, y);
         if (y >= g) {
-          const d = GROUND_DENS * (0.8 + 0.4 * vnoise((x * 0.5 + y) * 0.2, 41));
-          if (bay(x, y) < d) buckets[7].push(x, y);
+          if (bay(x, y) < 0.7 * (0.8 + 0.4 * vnoise((x * 0.5 + y) * 0.2, 41)))
+            put(7);
           continue;
         }
-        // frontmost range that covers this cell
-        let layer = -1;
-        for (let l = LAYERS.length - 1; l >= 0; l--)
-          if (y >= rs[l]) {
-            layer = l;
-            break;
-          }
-        if (layer < 0) continue;
-
-        const L = LAYERS[layer],
-          rr = rs[layer];
+        let l = LAYERS.length - 1; // frontmost range covering this cell
+        while (l >= 0 && y < rs[l]) l--;
+        if (l < 0) continue;
+        const L = LAYERS[l],
+          rr = rs[l];
         if (y === rr) {
-          buckets[6].push(x, y); // the ridge line: a full row of dots
+          put(6);
           continue;
         }
-
-        // mist: hangs over the farther ranges just above the next range's valleys
-        if (layer < LAYERS.length - 1) {
-          const top = LAYERS[layer + 1].base - MIST_H;
-          if (y >= top) {
-            const fade = (y - top) / MIST_H;
-            const md =
-              0.5 * fade * (0.6 + 0.8 * vnoise(x * 0.07 + y * 0.3, 60 + layer));
-            if (bay(x + 2, y + 1) < md) {
-              buckets[8].push(x, y);
-              continue;
-            }
+        // mist above the next range's valleys
+        if (l < LAYERS.length - 1) {
+          const top = LAYERS[l + 1].base - MIST_H;
+          const md =
+            0.55 *
+            smooth(clamp((y - top) / MIST_H)) *
+            (0.6 + 0.8 * vnoise(x * 0.07 + y * 0.3, 60 + l));
+          if (bay(x + 2, y + 1) < md) {
+            put(8);
+            continue;
           }
         }
-
-        const slope = ridges[layer][i - 2] - ridges[layer][i + 2];
-        const sign = slope > 0 ? 1 : -1;
-        // gullies: diagonal streaks running down the slope, shaded like the far face
+        const slope = ridges[l][i - 2] - ridges[l][i + 2];
         const gully =
-          vnoise((x - sign * (y - rr) * 0.7) * 0.4, L.seed + 40) > 0.66;
-        const lit = slope > 0 && !gully; // light comes from the upper left
-        // snow caps: above a ragged snow line, with bare streaks running down
-        // through it wherever there is a gully
+          vnoise(
+            (x - (slope > 0 ? 1 : -1) * (y - rr) * 0.7) * 0.4,
+            L.seed + 40,
+          ) > 0.66;
+        const lit = slope > 0 && !gully; // light from the upper left
         if (L.snow !== undefined) {
           const line =
             L.base - L.rise * L.snow + (vnoise(x * 0.3, L.seed + 70) - 0.5) * 5;
           if (y < line && !(gully && y - rr > 3)) {
-            if (bay(x, y) < 0.95) buckets[slope > 0 ? 10 : 11].push(x, y);
+            if (bay(x, y) < 0.95) put(slope > 0 ? 9 : 10);
             continue;
           }
         }
@@ -403,95 +326,72 @@ export function createLandscape() {
           L.dens *
           (0.7 + 0.3 * clamp((y - rr) / 10)) *
           (lit ? 1 : 0.92) *
-          (0.85 + 0.3 * vnoise((x + y * 0.7) * 0.12, 5 + layer));
-        if (bay(x, y) < d) buckets[layer * 2 + (lit ? 0 : 1)].push(x, y);
+          (0.85 + 0.3 * vnoise((x + y * 0.7) * 0.12, 5 + l));
+        if (bay(x, y) < d) put(l * 2 + (lit ? 0 : 1));
       }
     }
 
-    /* trees: a dense forest, many small far trees and fewer big near ones */
+    /* forest */
     const rnd = rng(12345);
     const n = clamp(Math.round(cols / 3.2), 40, 180);
-    trees = [];
-    for (let i = 0; i < n; i++) {
-      const slot = cols / n;
-      const cx = Math.round((i + 0.5) * slot + (rnd() - 0.5) * slot * 1.6);
+    const all = Array.from({ length: n }, (_, i) => {
+      const cx = Math.round(
+        (i + 0.5) * (cols / n) + (rnd() - 0.5) * (cols / n) * 1.6,
+      );
       const depth = Math.floor(rnd() ** 1.3 * 7); // 0 = far, 6 = near
-      const by = GROUND + 2 + depth;
       const h = Math.round(9 + depth * 2.7 + rnd() * 4);
       const slim = 0.75 + rnd() * 0.55;
-      trees.push(buildTree(cx, by, h, rnd, slim, 1 - depth / 6));
-    }
-    trees.sort((a, b) => a.by - b.by || a.cx - b.cx); // far trees first
+      return buildTree(cx, GROUND + 2 + depth, h, rnd, slim, 1 - depth / 6);
+    }).sort((a, b) => a.by - b.by || a.cx - b.cx); // far first
 
-    // Click-testing picks the front-most tree, so a tree that is completely
-    // hidden behind nearer ones could never be clicked. Drop those: every tree
-    // that is left has a patch of its own showing, and so is shakeable.
+    // drop trees too hidden to ever be clicked (walk front to back)
     const covered = new Set<number>();
-    const cellId = (x: number, y: number) => (y + 128) * 65536 + (x + 1000);
-    const visible: Tree[] = [];
-    for (let i = trees.length - 1; i >= 0; i--) {
-      const tr = trees[i];
-      let free = 0;
-      tr.keys.forEach((k) => {
-        const x = tr.cx + ((k % 64) - 32),
-          y = tr.by + (Math.floor(k / 64) - 64);
-        if (
-          x >= 0 &&
-          x < cols &&
-          y >= 0 &&
-          y < ROWS &&
-          !covered.has(cellId(x, y))
-        )
-          free++; // only cells actually on screen count
-      });
-      if (free < MIN_EXPOSED) continue;
-      tr.keys.forEach((k) => {
-        covered.add(
-          cellId(tr.cx + ((k % 64) - 32), tr.by + (Math.floor(k / 64) - 64)),
-        );
-      });
-      visible.push(tr);
-    }
-    trees = visible.reverse();
-
-    /* birds: hidden in the foliage, one to three per tree, until a tree is clicked */
-    birds = [];
-    leaves = [];
-    trees.forEach((tr, ti) => {
-      // every tree hides one or two birds
-      const k = rnd() < 0.5 ? 1 : 2;
-      for (let j = 0; j < k && j < tr.nests.length; j++)
-        birds.push({
-          tree: ti,
-          nest: tr.nests[j],
-          state: "hidden",
-          x: 0,
-          y: 0,
-          vx: 0,
-          vy: 0,
-          dir: 1,
-          phase: rnd() * 6.28,
-          scareAt: 0,
+    trees = all
+      .reverse()
+      .filter((tr) => {
+        const ids: number[] = [];
+        let free = 0;
+        tr.cells.forEach((_, k) => {
+          const { dx, dy } = cellOf(k);
+          const x = tr.cx + dx,
+            y = tr.by + dy;
+          const id = (y + 128) * 65536 + x + 1000;
+          ids.push(id);
+          if (x >= 0 && x < cols && y >= 0 && y < ROWS && !covered.has(id))
+            free++;
         });
-    });
+        if (free < MIN_EXPOSED) return false;
+        ids.forEach((id) => covered.add(id));
+        return true;
+      })
+      .reverse();
 
-    /* grass: three layers, rooted a couple of rows apart. A blade in most
-       columns, mostly short with a few tall ones; the path stays bare apart
-       from the odd short tuft. */
+    /* one or two birds per tree */
+    leaves = [];
+    birds = trees.flatMap((tr, tree) =>
+      tr.nests.slice(0, rnd() < 0.5 ? 1 : 2).map((nest): Bird => ({
+        tree,
+        nest,
+        state: "hidden",
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        dir: 1,
+        phase: rnd() * 6.28,
+        scareAt: 0,
+      })),
+    );
+
+    /* grass */
     blades = [];
-    const addLayer = (
-      layer: 0 | 1 | 2,
-      base: number,
-      skip: number,
-      minH: number,
-      span: number,
-      pow: number,
-    ) => {
+    GRASS_ROWS.forEach(([base, skip, minH, span, pow], layer) => {
       for (let x = 0; x < cols; x++) {
         if (rnd() < skip) continue;
+        const h = minH + Math.floor(rnd() ** pow * span);
         blades.push({
           x,
-          h: minH + Math.floor(rnd() ** pow * span),
+          h,
           lean: (rnd() - 0.5) * 2,
           phase: rnd() * 6.28,
           push: 0,
@@ -499,44 +399,47 @@ export function createLandscape() {
           layer,
         });
       }
-    };
-    addLayer(0, GRASS_BASE - 4, 0.55, 3, 9, 1.6); // rearmost, hazy
-    addLayer(1, GRASS_BASE - 2, 0.4, 4, 10, 1.6); // middle
-    addLayer(2, GRASS_BASE, 0.3, 2, 9, 1.8); // front
+    });
   }
 
-  /** Mountains + ground. Static, so the caller can draw it once into an offscreen canvas. */
+  const dots = (ctx: Ctx, color: number[], pts: number[]) => {
+    ctx.fillStyle = css(color);
+    for (let j = 0; j < pts.length; j += 2) dot(ctx, pts[j], pts[j + 1]);
+  };
+
+  /** Static, so the caller can draw it once into an offscreen canvas. */
   function drawTerrain(ctx: Ctx) {
     ctx.globalAlpha = 1;
-    buckets.forEach((pts, i) => {
-      ctx.fillStyle = css(TERRAIN[i]);
-      for (let j = 0; j < pts.length; j += 2) dot(ctx, pts[j], pts[j + 1]);
-    });
+    buckets.forEach((pts, i) => dots(ctx, TERRAIN[i], pts));
   }
 
   const sway = (tr: Tree, relY: number, t: number) =>
     Math.round(
-      tr.shake * Math.sin(t * 26 + tr.cx) * 2.4 * clamp(-relY / (tr.h + 3)),
+      tr.shake ** 2 *
+        Math.sin(t * 24 + tr.cx) *
+        2.8 *
+        clamp(-relY / (tr.h + 3)) ** 1.5,
     );
-  // exact hit-test: the pointer has to be over one of the tree's own cells
-  // (crown or trunk), so clicks in empty sky or between trees do nothing
-  // (keyOf packs x into 64 columns, so positions outside that range have to be
-  // rejected up front, otherwise they wrap round onto another row of the tree)
-  const hit = (tr: Tree, x: number, y: number) => {
-    const lx = Math.floor(x) - tr.cx,
-      ly = Math.floor(y) - tr.by;
-    return (
-      lx >= -32 && lx < 32 && ly >= -64 && ly < 64 && tr.keys.has(keyOf(lx, ly))
-    );
-  };
+
   /** index of the front-most tree under cell (x, y), or -1 */
   function treeAt(x: number, y: number) {
-    for (let i = trees.length - 1; i >= 0; i--)
-      if (hit(trees[i], x, y)) return i;
+    for (let i = trees.length - 1; i >= 0; i--) {
+      const lx = Math.floor(x) - trees[i].cx,
+        ly = Math.floor(y) - trees[i].by;
+      // range check first: keys wrap outside 64 columns
+      if (
+        lx >= -32 &&
+        lx < 32 &&
+        ly >= -64 &&
+        ly < 64 &&
+        trees[i].cells.has(keyOf(lx, ly))
+      )
+        return i;
+    }
     return -1;
   }
 
-  /** Trees and birds. Returns true while something is still animating. */
+  /** Trees, birds, needles and grass. Returns true while still animating. */
   function draw(
     ctx: Ctx,
     cols: number,
@@ -545,38 +448,32 @@ export function createLandscape() {
     ptr: Pointer,
   ): boolean {
     lastT = t;
-    let busy = false;
+    let busy = !reduced; // the wind keeps blowing
     ctx.globalAlpha = 1;
 
-    /* trees: only the front-most tree under the pointer lights up */
     const hover = ptr ? treeAt(ptr.x, ptr.y) : -1;
-    const base = TREE;
-    const fog = FOG;
     trees.forEach((tr, ti) => {
-      const hovered = ti === hover;
-      tr.glow += ((hovered ? 1 : 0) - tr.glow) * (1 - Math.exp(-dt * 8));
+      const goal = ti === hover ? 1 : 0;
+      tr.glow += (goal - tr.glow) * ease(dt, 8);
       tr.shake = Math.max(0, tr.shake - dt * 1.6);
-      busy ||= tr.shake > 0.01 || (hovered ? tr.glow < 0.99 : tr.glow > 0.01);
-
+      busy ||= tr.shake > 0.01 || Math.abs(goal - tr.glow) > 0.01;
       tr.tones.forEach((pts, k) => {
-        const c = lerp3(base[k], fog, tr.fog * 0.4);
-        ctx.fillStyle = css(lerp3(c, [200, 200, 200], tr.glow * 0.12));
-        const keep = TREE_DENS[k];
-        for (let j = 0; j < pts.length; j += 2) {
-          if (bay(pts[j] + 1, pts[j + 1]) >= keep) continue;
-          dot(
-            ctx,
-            tr.cx + pts[j] + sway(tr, pts[j + 1], t),
-            tr.by + pts[j + 1],
-          );
-        }
+        ctx.fillStyle = css(
+          mix(mix(TREE[k], FOG, tr.fog * 0.4), MOONLIGHT, tr.glow * 0.18),
+        );
+        for (let j = 0; j < pts.length; j += 2)
+          if (bay(pts[j] + 1, pts[j + 1]) < TREE_DENS[k])
+            dot(
+              ctx,
+              tr.cx + pts[j] + sway(tr, pts[j + 1], t),
+              tr.by + pts[j + 1],
+            );
       });
     });
 
-    /* birds: invisible inside their tree until it is clicked, then they burst
-       out of the foliage, fly off, and (much later) slip back in */
     ctx.fillStyle = css(BIRD);
     for (const b of birds) {
+      if (b.state === "gone") continue;
       if (b.state === "hidden") {
         if (!b.scareAt || t < b.scareAt) {
           busy ||= b.scareAt > 0;
@@ -584,127 +481,112 @@ export function createLandscape() {
         }
         const tr = trees[b.tree];
         b.state = "flee";
-        b.scareAt = 0;
         b.x = tr.cx + b.nest.dx + sway(tr, b.nest.dy, t);
         b.y = tr.by + b.nest.dy;
         b.dir = Math.random() < 0.5 ? -1 : 1;
         b.vx = b.dir * (6 + Math.random() * 14);
         b.vy = -(14 + Math.random() * 12);
-      } else if (b.state === "gone") {
-        continue;
       }
-
       busy = true;
       b.vx = clamp(b.vx + b.dir * 22 * dt, -34, 34);
-      b.vy += (-8 - b.vy) * dt * 1.5; // settle into a gentle climb
+      b.vy += (-8 - b.vy) * dt * 1.5;
       b.x += b.vx * dt;
-      b.y += b.vy * dt + Math.sin(t * 9 + b.phase) * 0.12;
-      if (b.y < -6 || b.x < -8 || b.x > cols + 8) {
-        b.state = "gone"; // flew out of the scene, and does not come back
+      b.y += (b.vy + Math.sin(t * 9 + b.phase) * 7) * dt;
+      if (b.y < -6 || b.x < -8 || b.x > cols + 8) b.state = "gone";
+      else
+        drawBird(
+          ctx,
+          BIRD_FRAMES[Math.floor(t * 12 + b.phase) & 3],
+          b.x * P,
+          b.y * P,
+        );
+    }
+
+    if (leaves.length) busy = true;
+    for (let i = leaves.length - 1; i >= 0; i--) {
+      const lf = leaves[i];
+      lf.life -= dt;
+      if (lf.life <= 0) {
+        leaves.splice(i, 1);
         continue;
       }
-      const frame = BIRD_FRAMES[Math.floor(t * 12 + b.phase) & 3];
-      drawBird(ctx, frame, b.x * P, b.y * P, b.dir < 0);
+      lf.vy = Math.min(lf.vy + 14 * dt, 9);
+      lf.x += (lf.vx + Math.sin(t * 7 + lf.max * 9) * 2.5) * dt;
+      lf.y += lf.vy * dt;
+      ctx.globalAlpha = clamp(lf.life / (lf.max * 0.5));
+      ctx.fillStyle = css(
+        mix(mix(TREE[2], TREE[lf.tone], 0.5), FOG, lf.fog * 0.4),
+      );
+      dot(ctx, Math.round(lf.x), Math.round(lf.y));
     }
+    ctx.globalAlpha = 1;
 
-    /* needles shaken loose by a click: they tumble down and fade out */
-    if (leaves.length) {
-      const bodyCol = base[2];
-      for (let i = leaves.length - 1; i >= 0; i--) {
-        const lf = leaves[i];
-        lf.life -= dt;
-        if (lf.life <= 0) {
-          leaves.splice(i, 1);
-          continue;
-        }
-        lf.vy = Math.min(lf.vy + 14 * dt, 9);
-        lf.x += (lf.vx + Math.sin(t * 7 + lf.max * 9) * 2.5) * dt;
-        lf.y += lf.vy * dt;
-        ctx.globalAlpha = clamp(lf.life / (lf.max * 0.5));
-        ctx.fillStyle = css(lerp3(bodyCol, base[lf.tone], 0.5));
-        dot(ctx, Math.round(lf.x), Math.round(lf.y));
-      }
-      ctx.globalAlpha = 1;
-      busy = true;
-    }
-
-    /* grass, in front of everything */
-    const tw = reduced ? 0 : t; // no wind with reduced motion
-    const bend = new Float32Array(blades.length);
-    blades.forEach((bl, i) => {
+    const tw = reduced ? 0 : t;
+    const bend = blades.map((bl) => {
       const wind =
-        Math.sin(bl.x * 0.07 - tw * 2.0) * 0.6 +
+        Math.sin(bl.x * 0.07 - tw * 2) * 0.6 +
         Math.sin(bl.x * 0.19 - tw * 3.1 + bl.phase) * 0.25 +
-        Math.sin(bl.x * 0.02 - tw * 0.6) ** 2 * 0.5; // slow gusts roll across
-      const dx = bl.x - (ptr ? ptr.x : 1e9);
-      const target =
-        !reduced && ptr && ptr.y > GRASS_BASE - 14 && Math.abs(dx) < 10
-          ? Math.sign(dx) * (10 - Math.abs(dx)) * 0.45
-          : 0;
-      bl.push += (target - bl.push) * (1 - Math.exp(-dt * 10));
-      bend[i] = bl.lean * 1.2 + wind * (0.7 + bl.h * 0.1) + bl.push;
+        Math.sin(bl.x * 0.02 - tw * 0.6) ** 2 * 0.5;
+      const u = ptr ? (bl.x - ptr.x) / 10 : 1;
+      const near =
+        !reduced && ptr && ptr.y > GRASS_BASE - 14 && Math.abs(u) < 1;
+      bl.push += ((near ? u * (1 - u * u) * 10 : 0) - bl.push) * ease(dt, 10);
+      return (
+        bl.lean * 1.2 +
+        wind * (0.7 + bl.h * 0.1) * (0.55 + bl.layer * 0.225) +
+        bl.push
+      );
     });
-    const grassCols = [GRASS_MID, GRASS_BACK, GRASS];
-    // rearmost layer first so the nearer blades overlap it
-    for (const layer of [0, 1, 2]) {
-      const grass = grassCols[layer];
-      for (let tone = 0; tone < 2; tone++) {
-        ctx.fillStyle = css(grass[tone]);
+    GRASS.forEach((colors, layer) =>
+      colors.forEach((color, tone) => {
+        ctx.fillStyle = css(color);
         blades.forEach((bl, i) => {
           if (bl.layer !== layer) return;
           const tip = Math.ceil(bl.h * 0.6);
-          for (let k = tone ? tip : 0; k < (tone ? bl.h : tip); k++) {
-            const f = k / Math.max(1, bl.h - 1);
-            dot(ctx, bl.x + Math.round(bend[i] * f ** 1.6), bl.base - k);
-          }
+          for (let k = tone ? tip : 0; k < (tone ? bl.h : tip); k++)
+            dot(
+              ctx,
+              bl.x + Math.round(bend[i] * (k / Math.max(1, bl.h - 1)) ** 1.6),
+              bl.base - k,
+            );
         });
-      }
-    }
-    busy ||= !reduced; // the wind keeps blowing
-
+      }),
+    );
     return busy;
   }
 
-  /** click: rustle that tree (always) and send the birds hidden in it (if any are left) flying */
+  /** Rustle a tree and send any birds in it flying. */
   function scare(i: number) {
     const tr = trees[i];
     if (!tr) return;
-    tr.shake = 1;
-
-    // loose needles drift down from the crown
-    if (!reduced) {
-      const pool = tr.tones[1].length ? tr.tones[1] : tr.tones[2];
-      for (let n = 0; n < 10 && pool.length; n++) {
-        const j = Math.floor(Math.random() * (pool.length / 2)) * 2;
-        const max = 0.9 + Math.random() * 1.1;
-        leaves.push({
-          x: tr.cx + pool[j],
-          y: tr.by + pool[j + 1],
-          vx: (Math.random() - 0.5) * 8,
-          vy: Math.random() * 2,
-          life: max,
-          max,
-          tone: 1 + Math.floor(Math.random() * 2),
-        });
-      }
+    tr.shake = reduced ? 0 : 1;
+    const pool = tr.tones[1].length ? tr.tones[1] : tr.tones[2];
+    for (let n = 0; !reduced && n < 10 && pool.length; n++) {
+      const j = Math.floor(Math.random() * (pool.length / 2)) * 2;
+      const max = 0.9 + Math.random() * 1.1;
+      leaves.push({
+        x: tr.cx + pool[j],
+        y: tr.by + pool[j + 1],
+        vx: (Math.random() - 0.5) * 8,
+        vy: Math.random() * 2,
+        life: max,
+        max,
+        tone: 1 + Math.floor(Math.random() * 2),
+        fog: tr.fog,
+      });
     }
-
     for (const b of birds) {
       if (b.tree !== i || b.state !== "hidden" || b.scareAt) continue;
-      if (reduced) {
-        b.state = "gone"; // no flight animation: they just leave
-      } else {
-        b.scareAt = lastT + Math.random() * 0.15;
-      }
+      if (reduced) b.state = "gone";
+      else b.scareAt = lastT + Math.random() * 0.15;
     }
   }
 
-  /** Click at cell (x, y). Only a click that lands on a tree shakes it; returns whether one did. */
+  /** Returns whether the click at cell (x, y) landed on a tree. */
   function click(x: number, y: number) {
     const i = treeAt(x, y);
-    if (i < 0) return false;
     scare(i);
-    return true;
+    return i >= 0;
   }
 
   return {
